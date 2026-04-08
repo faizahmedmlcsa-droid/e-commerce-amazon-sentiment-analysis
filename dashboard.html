@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amazon Reviews — Sentiment Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --card: #16161f;
+    --border: #1e1e2e;
+    --pos: #00e5a0;
+    --neu: #f5c542;
+    --neg: #ff4d6d;
+    --accent: #7c6af7;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+    --pos-glow: rgba(0,229,160,0.15);
+    --neg-glow: rgba(255,77,109,0.15);
+    --neu-glow: rgba(245,197,66,0.15);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: 
+      linear-gradient(rgba(124,106,247,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,106,247,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { max-width: 1300px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* HEADER */
+  header {
+    padding: 48px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+  }
+  .header-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+  }
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px; font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+  h1 span { color: var(--accent); }
+  .badge {
+    background: var(--border);
+    padding: 6px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  /* STAT CARDS */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  @media(max-width: 900px){ .stats-grid { grid-template-columns: repeat(2,1fr); } }
+  @media(max-width: 500px){ .stats-grid { grid-template-columns: 1fr; } }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: default;
+  }
+  .stat-card:hover { transform: translateY(-3px); }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: 16px 16px 0 0;
+  }
+  .stat-card.pos::before { background: var(--pos); box-shadow: 0 0 20px var(--pos); }
+  .stat-card.neg::before { background: var(--neg); }
+  .stat-card.neu::before { background: var(--neu); }
+  .stat-card.total::before { background: var(--accent); }
+
+  .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 12px; }
+  .stat-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 40px; font-weight: 800;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+  .stat-card.pos .stat-value { color: var(--pos); }
+  .stat-card.neg .stat-value { color: var(--neg); }
+  .stat-card.neu .stat-value { color: var(--neu); }
+  .stat-card.total .stat-value { color: var(--accent); }
+  .stat-sub { font-size: 13px; color: var(--muted); }
+
+  /* CHARTS SECTION */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  @media(max-width: 800px){ .charts-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+  }
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 15px; font-weight: 700;
+    margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-sub { font-size: 12px; color: var(--muted); margin-bottom: 24px; }
+  .chart-wrap { position: relative; }
+
+  /* CATEGORY BARS */
+  .cat-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  @media(max-width: 700px){ .cat-row { grid-template-columns: 1fr; } }
+  .cat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+  }
+  .cat-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 14px; font-weight: 700;
+    margin-bottom: 16px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .cat-total { font-size: 11px; color: var(--muted); font-family: 'DM Sans', sans-serif; font-weight: 400; }
+  .bar-stack {
+    height: 10px;
+    border-radius: 100px;
+    overflow: hidden;
+    display: flex;
+    margin-bottom: 12px;
+  }
+  .bar-pos { background: var(--pos); }
+  .bar-neu { background: var(--neu); }
+  .bar-neg { background: var(--neg); }
+  .bar-legend { display: flex; gap: 12px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+  /* REVIEWS TABLE */
+  .reviews-section { margin-bottom: 40px; }
+  .reviews-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
+  }
+  .filter-btns { display: flex; gap: 8px; }
+  .filter-btn {
+    padding: 6px 14px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .filter-btn:hover, .filter-btn.active { border-color: var(--accent); color: var(--text); background: rgba(124,106,247,0.1); }
+
+  .reviews-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  @media(max-width: 900px){ .reviews-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media(max-width: 580px){ .reviews-grid { grid-template-columns: 1fr; } }
+
+  .review-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    transition: all 0.2s;
+  }
+  .review-card:hover { transform: translateY(-2px); border-color: rgba(124,106,247,0.3); }
+  .review-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .sentiment-pill {
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .pill-Positive { background: var(--pos-glow); color: var(--pos); border: 1px solid rgba(0,229,160,0.3); }
+  .pill-Negative { background: var(--neg-glow); color: var(--neg); border: 1px solid rgba(255,77,109,0.3); }
+  .pill-Neutral  { background: var(--neu-glow); color: var(--neu); border: 1px solid rgba(245,197,66,0.3); }
+  .stars { color: var(--neu); font-size: 12px; letter-spacing: 1px; }
+  .review-text { font-size: 13px; color: var(--text); line-height: 1.6; margin-bottom: 12px; opacity: 0.85; }
+  .review-meta { display: flex; gap: 10px; }
+  .meta-tag {
+    font-size: 10px;
+    color: var(--muted);
+    background: var(--border);
+    padding: 2px 8px;
+    border-radius: 100px;
+  }
+
+  /* WORD CLOUD */
+  .word-cloud {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px 0;
+  }
+  .word-tag {
+    padding: 5px 12px;
+    border-radius: 100px;
+    font-size: 11px;
+    transition: transform 0.15s;
+    cursor: default;
+    border: 1px solid transparent;
+  }
+  .word-tag:hover { transform: scale(1.08); }
+
+  /* FOOTER */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 24px 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 20px;
+  }
+
+  /* ANIMATIONS */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .stat-card, .card, .cat-card, .review-card {
+    animation: fadeUp 0.5s ease both;
+  }
+  .stat-card:nth-child(1){ animation-delay: 0.05s; }
+  .stat-card:nth-child(2){ animation-delay: 0.10s; }
+  .stat-card:nth-child(3){ animation-delay: 0.15s; }
+  .stat-card:nth-child(4){ animation-delay: 0.20s; }
+
+  /* LOADING STATE */
+  #loading {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    flex-direction: column; gap: 16px;
+  }
+  .spinner {
+    width: 40px; height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Loading dashboard...</p>
+</div>
+
+<div id="app" style="display:none;">
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">📦</div>
+        <div>
+          <h1>Amazon Reviews <span>Sentiment</span></h1>
+          <div style="font-size:12px; color:var(--muted); margin-top:2px;">NLP Analysis Dashboard</div>
+        </div>
+      </div>
+      <div class="badge" id="review-count-badge">— reviews analyzed</div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- STAT CARDS -->
+  <div class="stats-grid" id="stat-cards"></div>
+
+  <!-- CHARTS -->
+  <div class="charts-grid">
+    <div class="card">
+      <div class="card-title">🥧 Sentiment Split</div>
+      <div class="card-sub">Overall distribution across all reviews</div>
+      <div class="chart-wrap" style="max-width:240px; margin:0 auto;">
+        <canvas id="donutChart"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📈 Monthly Trend</div>
+      <div class="card-sub">Sentiment volume over time</div>
+      <div class="chart-wrap">
+        <canvas id="trendChart" style="max-height:220px;"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- CATEGORY BREAKDOWN -->
+  <div style="margin-bottom:12px;">
+    <div class="card-title" style="font-family:'Syne',sans-serif; font-size:15px; font-weight:700; padding:4px 0;">
+      🗂️ By Category
+    </div>
+  </div>
+  <div class="cat-row" id="cat-row"></div>
+
+  <!-- KEYWORD CLOUD -->
+  <div class="card" style="margin-bottom:32px;">
+    <div class="card-title">☁️ Top Keywords</div>
+    <div class="card-sub">Most frequent words across all reviews</div>
+    <div class="word-cloud" id="word-cloud"></div>
+  </div>
+
+  <!-- REVIEW CARDS -->
+  <div class="reviews-section">
+    <div class="reviews-header">
+      <div>
+        <div class="card-title" style="font-family:'Syne',sans-serif; font-size:15px; font-weight:700;">📝 Sample Reviews</div>
+        <div style="font-size:12px; color:var(--muted); margin-top:3px;">Click filter to explore by sentiment</div>
+      </div>
+      <div class="filter-btns">
+        <button class="filter-btn active" onclick="filterReviews('all', this)">All</button>
+        <button class="filter-btn" onclick="filterReviews('Positive', this)">Positive</button>
+        <button class="filter-btn" onclick="filterReviews('Neutral', this)">Neutral</button>
+        <button class="filter-btn" onclick="filterReviews('Negative', this)">Negative</button>
+      </div>
+    </div>
+    <div class="reviews-grid" id="reviews-grid"></div>
+  </div>
+
+</div>
+
+<footer>
+  <div class="container">
+    Built with Python · Sentiment Analysis · NLP Dashboard
+  </div>
+</footer>
+</div>
+
+<script>
+let allReviews = [];
+
+function stars(n) {
+  return '★'.repeat(n) + '☆'.repeat(5-n);
+}
+
+function renderStats(d) {
+  document.getElementById('review-count-badge').textContent = `${d.total} reviews analyzed`;
+  const html = `
+    <div class="stat-card pos">
+      <div class="stat-label">Positive</div>
+      <div class="stat-value">${d.pos_pct}%</div>
+      <div class="stat-sub">${d.pos_count} reviews 😄</div>
+    </div>
+    <div class="stat-card neg">
+      <div class="stat-label">Negative</div>
+      <div class="stat-value">${d.neg_pct}%</div>
+      <div class="stat-sub">${d.neg_count} reviews 😤</div>
+    </div>
+    <div class="stat-card neu">
+      <div class="stat-label">Neutral</div>
+      <div class="stat-value">${d.neu_pct}%</div>
+      <div class="stat-sub">${d.neu_count} reviews 😐</div>
+    </div>
+    <div class="stat-card total">
+      <div class="stat-label">Avg Rating</div>
+      <div class="stat-value">${d.avg_rating}</div>
+      <div class="stat-sub">out of 5 ⭐</div>
+    </div>
+  `;
+  document.getElementById('stat-cards').innerHTML = html;
+}
+
+function renderDonut(d) {
+  new Chart(document.getElementById('donutChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Positive', 'Neutral', 'Negative'],
+      datasets: [{
+        data: [d.pos_count, d.neu_count, d.neg_count],
+        backgroundColor: ['#00e5a0', '#f5c542', '#ff4d6d'],
+        borderWidth: 0,
+        hoverOffset: 6,
+      }]
+    },
+    options: {
+      cutout: '72%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: '#6b6b80', font: { size: 11, family: 'DM Sans' }, padding: 16 }
+        },
+        tooltip: { backgroundColor: '#16161f', borderColor: '#1e1e2e', borderWidth: 1 }
+      }
+    }
+  });
+}
+
+function renderTrend(d) {
+  const months = Object.keys(d.monthly);
+  const pos = months.map(m => d.monthly[m].Positive || 0);
+  const neu = months.map(m => d.monthly[m].Neutral || 0);
+  const neg = months.map(m => d.monthly[m].Negative || 0);
+  const labels = months.map(m => {
+    const [y, mo] = m.split('-');
+    return new Date(y, mo-1).toLocaleString('default', {month:'short', year:'2-digit'});
+  });
+  new Chart(document.getElementById('trendChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Positive', data: pos, backgroundColor: 'rgba(0,229,160,0.8)', borderRadius: 4, borderSkipped: false },
+        { label: 'Neutral',  data: neu, backgroundColor: 'rgba(245,197,66,0.8)', borderRadius: 4, borderSkipped: false },
+        { label: 'Negative', data: neg, backgroundColor: 'rgba(255,77,109,0.8)', borderRadius: 4, borderSkipped: false },
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#6b6b80', font: { size: 11, family: 'DM Sans' }, padding: 14 } },
+        tooltip: { backgroundColor: '#16161f', borderColor: '#1e1e2e', borderWidth: 1 }
+      },
+      scales: {
+        x: { stacked: true, grid: { color: '#1e1e2e' }, ticks: { color: '#6b6b80', font: { size: 10 } } },
+        y: { stacked: true, grid: { color: '#1e1e2e' }, ticks: { color: '#6b6b80', font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+function renderCategories(d) {
+  const html = Object.entries(d.categories).map(([cat, counts]) => {
+    const total = counts.total;
+    const pp = (counts.Positive/total*100).toFixed(0);
+    const np = (counts.Neutral/total*100).toFixed(0);
+    const ngp = (counts.Negative/total*100).toFixed(0);
+    const icons = { Electronics:'⚡', Home:'🏠', Books:'📚', Health:'💊', Clothing:'👕' };
+    return `
+      <div class="cat-card">
+        <div class="cat-name">
+          <span>${icons[cat]||'📦'} ${cat}</span>
+          <span class="cat-total">${total} reviews</span>
+        </div>
+        <div class="bar-stack">
+          <div class="bar-pos" style="width:${pp}%"></div>
+          <div class="bar-neu" style="width:${np}%"></div>
+          <div class="bar-neg" style="width:${ngp}%"></div>
+        </div>
+        <div class="bar-legend">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--pos)"></div>${pp}% pos</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--neu)"></div>${np}% neu</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--neg)"></div>${ngp}% neg</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  document.getElementById('cat-row').innerHTML = html;
+}
+
+function renderWordCloud(words) {
+  const max = words[0][1];
+  const colors = [
+    { bg:'rgba(124,106,247,0.15)', color:'#a78bfa', border:'rgba(124,106,247,0.3)' },
+    { bg:'rgba(0,229,160,0.1)', color:'var(--pos)', border:'rgba(0,229,160,0.25)' },
+    { bg:'rgba(245,197,66,0.1)', color:'var(--neu)', border:'rgba(245,197,66,0.25)' },
+    { bg:'rgba(255,77,109,0.1)', color:'var(--neg)', border:'rgba(255,77,109,0.25)' },
+  ];
+  const html = words.map(([word, count], i) => {
+    const size = 10 + (count/max)*10;
+    const c = colors[i%colors.length];
+    return `<span class="word-tag" style="font-size:${size}px; background:${c.bg}; color:${c.color}; border-color:${c.border}">${word} <span style="opacity:0.5;font-size:9px">${count}</span></span>`;
+  }).join('');
+  document.getElementById('word-cloud').innerHTML = html;
+}
+
+function renderReviews(reviews) {
+  const html = reviews.map(r => `
+    <div class="review-card" data-sentiment="${r.sentiment}">
+      <div class="review-top">
+        <span class="sentiment-pill pill-${r.sentiment}">${r.sentiment}</span>
+        <span class="stars">${stars(r.rating)}</span>
+      </div>
+      <div class="review-text">${r.text}</div>
+      <div class="review-meta">
+        <span class="meta-tag">${r.category}</span>
+        <span class="meta-tag">${r.date}</span>
+      </div>
+    </div>
+  `).join('');
+  document.getElementById('reviews-grid').innerHTML = html;
+}
+
+function filterReviews(type, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const filtered = type === 'all' ? allReviews : allReviews.filter(r => r.sentiment === type);
+  renderReviews(filtered);
+}
+
+// Load data
+fetch('data.json')
+  .then(r => r.json())
+  .then(d => {
+    allReviews = d.sample_reviews;
+    renderStats(d);
+    renderDonut(d);
+    renderTrend(d);
+    renderCategories(d);
+    renderWordCloud(d.top_words);
+    renderReviews(allReviews);
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+  })
+  .catch(() => {
+    document.getElementById('loading').innerHTML = `
+      <div style="text-align:center; padding:40px; color:var(--neg)">
+        <div style="font-size:40px; margin-bottom:12px">⚠️</div>
+        <p style="color:var(--text); font-weight:600; margin-bottom:8px">data.json not found</p>
+        <p style="color:var(--muted); font-size:13px">Run <code style="background:var(--border); padding:2px 8px; border-radius:4px">python analyze.py</code> first</p>
+      </div>
+    `;
+  });
+</script>
+</body>
+</html>
